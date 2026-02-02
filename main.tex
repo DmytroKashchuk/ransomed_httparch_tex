@@ -1,0 +1,627 @@
+\documentclass[sigconf]{acmart}
+\usepackage{graphicx}
+\usepackage[T1]{fontenc}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{todonotes}
+
+% Define the listing float environment
+\newfloat{listing}{tbp}{lol}
+\floatname{listing}{Listing}
+\newcommand{\listoflistings}{\listof{listing}{List of Listings}}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  columns=fullflexible,
+  breaklines=true,
+  breakatwhitespace=true,
+  keepspaces=true,
+  upquote=true,
+  frame=single,
+  rulecolor=\color{black},
+  frameround=ffff,
+  showstringspaces=false,
+  tabsize=2
+}
+
+%=======
+\title{Ransomware Websites Measurement}
+
+\author{Dmytro Kashchuk}
+\email{dmytro-kashchuk@utulsa.edu}
+\affiliation{%
+  \institution{The University of Tulsa}
+  \country{USA}
+}
+
+\author{Tyler Moore}
+\email{tyler-moore@utulsa.edu}
+\affiliation{%
+  \institution{The University of Tulsa}
+  \country{USA}
+}
+
+\date{October 2025}
+%=======
+
+
+\begin{document}
+
+\begin{abstract}
+    Ransomware attacks are growing exponentially.  
+\end{abstract}
+
+\maketitle
+
+
+\section{Introduction}
+Ransomware attacks are exponentially growing. In this paper we conduct a study on technologies used by websites belonging to the entities, organizations or municipalities that have been compromised, before and after the attack happened.
+To identify the ransomed websites we relied on ransomware.live data \cite{ransomwarelive}.
+To conduct this type of analyses we used HTTP Archive \cite{httparchive} hosted on Google Big Query \cite{google_bigquery}. The HTTP Archive is an open source project that tracks how the web is built \cite{httparchive}.
+We aim to answer the following three research questions:
+
+\begin{itemize}
+    \item RQ1: Do organizations update their websites after a Cyber Attack?
+    \item RQ2: How different are the ransomed websites?
+    \item RQ3: Which pre-attack technologies are associated with higher/lower odds of being ransomed?
+\end{itemize}
+
+We hope these questions can help us understand better the behavior of enterprises that have been victims of a cyber attack.
+
+
+\section{Motivation of the study}
+Texas Municipalities \cite{lemos2019texasTownsRansomware}
+
+\section{Related Work}
+Goal: Find all the papers that tried to find out what technologies are considered as risk factors for ransomed websites.
+
+Prior research on ransomware vulnerability factors has primarily examined organizational security posture rather than specific technology choices. Connolly et al. (2020) conducted the most comprehensive empirical study to date, analyzing 55 ransomware incidents across UK and North American organizations and finding that weak security postures correlated with high-severity attacks 80\% of the time, with RDP vulnerabilities serving as the primary entry vector. Lanza, Lahmadi, and Osmond (2024) performed semantic analysis of CVEs exploited by 161 ransomware families, revealing that Microsoft products account for 35.4\% of exploited vulnerabilities and that 45\% carry CVSS scores of 9 or higher. At the infrastructure level, van Liebergen et al. (2025) demonstrated that specific database technologies exhibit differential vulnerability rates, with Elasticsearch servers showing weak authentication issues two orders of magnitude more frequently than MySQL deployments. Simoiu et al. (2019) developed a predictive risk model achieving 78\% AUC, identifying operating system choice as a significant factor—Windows users experienced twice the victimization rate of non-Windows users. Machine learning approaches have been applied to broader cybersecurity risk prediction (Johora et al., 2024), though these focus on behavioral factors rather than technology stack composition. While Oz et al. (2023) identified browser File System Access APIs as an emerging attack vector and Peguero et al. (2018) established that JavaScript framework choice significantly impacts web application security, no prior study has empirically examined the relationship between web-facing technology stacks—including content management systems, JavaScript frameworks, and server configurations and ransomware victimization rates. Our work addresses this gap by analyzing HTTP Archive technology fingerprints for municipalities before and after ransomware attacks, using factor analysis and logistic regression to identify which technology patterns correlate with increased vulnerability.
+
+\section{Background}
+In this section we will explain some details about HTTP Archive such as data collection, data cleaning and data gathering (methodologies).
+
+\subsection{HTTP Archive}
+HTTP Archive periodically crawls the top sites on the web and records detailed information about fetched resources, used web platform APIs and features, and execution traces of each page.
+
+\subsection{Google Big Query}
+% TODO: Add content about Google BigQuery
+
+\section{Methodology}
+We used the following SQL Query to extract technology data from HTTP Archive (see Listing~\ref{lst:httparchive-tech}).
+
+% Single-column code float
+\begin{listing}[H]
+\caption{BigQuery query to retrieve technologies from HTTP Archive}
+\label{lst:httparchive-tech}
+\begin{lstlisting}[language=SQL]
+WITH sites AS (
+  SELECT Matchid, post_title, Link,
+    published, hacked, group_name, population,
+    DATE_SUB(published, INTERVAL 5 MONTH) AS start_date,
+    DATE_ADD(published, INTERVAL 5 MONTH) AS end_date
+  FROM `dataset`
+  WHERE published IS NOT NULL
+)
+SELECT s.Matchid, s.post_title, s.Link,
+  s.published, s.start_date, s.end_date,
+  s.hacked, s.group_name, s.population,
+  p.date AS crawl_date, p.root_page,
+  t.technology,
+  ARRAY_TO_STRING(t.categories, ', ') AS categories,
+  ARRAY_TO_STRING(t.info, ', ') AS versions
+FROM sites AS s
+JOIN `httparchive.crawl.pages` AS p
+  ON NET.REG_DOMAIN(s.Link) = NET.REG_DOMAIN(p.root_page)
+  AND p.client = 'desktop'
+  AND p.is_root_page = TRUE
+  AND p.date BETWEEN s.start_date AND s.end_date
+LEFT JOIN UNNEST(p.technologies) AS t
+WHERE p.date BETWEEN '2013-01-01' AND '2025-12-31'
+ORDER BY s.Matchid, p.date, t.technology;
+\end{lstlisting}
+\end{listing}
+
+\section{Data Collection}
+How data has been collected.
+\subsection{Building controlled population}
+We used multiple data sources for this analysis. Our main goal was to build a controlled population, so we collected ransomware victim websites from ransomware.live and non-victim websites from SWDB. We chose the Spiceworks database instead of Tranco or Alexa to better reflect organizational websites.
+
+
+
+\todo[inline]{continue}
+
+
+\section{Data Analysis}
+
+\subsection{Odds Ratio}
+Odds ratio 3 months before attack: for each municipalities shows us which technologies was the most commonly used in ransomed websites vs non ransomed websites.
+\input{tables/odds_ratio_tech_before_attack}
+
+\subsection{Latent Factor Analysis}
+We performed a latent factor analysis to understand which technologies tend to co-occur in compromised versus non-compromised websites. We identified seven factors, summarized in Table 3. Factors M1 and M3 together explain 60\% of the total variance. In addition, the development stack captured by Factor M5 appears to be associated with a higher likelihood of a website being targeted for ransomware.
+
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Logistic regression results predicting hacked status from latent factors.}
+  \label{tab:logistic_regression}
+  \begin{tabular}{l r r r r l}
+    \hline
+    \textbf{Factor} & \textbf{Estimate} &  \textbf{p-value} \\[1pt]
+    \hline
+    (Intercept) &  0.167  & 0.385      \\
+    MR1         &  0.024  & 0.878      \\
+    MR2         &  1.381  & 0.0001  \\
+    MR3         & -0.604  & 0.0001   \\
+    MR4         & -0.205  & 0.334      \\
+    MR5         & -0.310  & 0.067     \\
+    MR6         &  0.226  & 0.114      \\
+    MR7         & -0.125  & 0.440      \\
+    MR8         & -0.173  & 0.333      \\
+    MR9         &  0.093 & 0.609      \\
+    MR10        &  0.079  & 0.590      \\
+    MR11        &  0.267  & 0.124      \\
+    MR12        & -0.746  & 0.0002  \\
+    MR13        & -0.002  & 0.986      \\
+    \hline
+  \end{tabular}
+\end{table}
+
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Odds ratios for latent technology factors predicting hacked status.}
+  \label{tab:odds_ratio}
+  \begin{tabular}{l l r r}
+    \hline
+    \textbf{Factor} & \textbf{Description} & \textbf{OR} & \textbf{p-value} \\[1pt]
+    \hline
+    MR2  & Firebase / CodeMirror    & 3.980 & 0.0001  \\
+    MR11 & Legacy / Facebook        & 1.306 & 0.1243     \\
+    MR6  & WordPress core           & 1.254 & 0.1143     \\
+    MR9  & UI Components            & 1.098 & 0.6089     \\
+    MR10 & Mobile / CloudFront      & 1.082 & 0.5898     \\
+    MR1  & WordPress / JS modern    & 1.024 & 0.8782     \\
+    MR13 & Build tools (Webpack)    & 0.998 & 0.9855     \\
+    MR7  & Drupal / Acquia          & 0.883 & 0.4399     \\
+    MR8  & Ember / Ace              & 0.841 & 0.3335     \\
+    MR4  & Caching (Fastly/Varnish) & 0.815 & 0.3343     \\
+    MR5  & CDN Akamai               & 0.734 & 0.0673    \\
+    MR3  & Microsoft / ASP.NET      & 0.547 & 0.0001  \\
+    MR12 & CDN utilities            & 0.474 & 0.0003  \\
+    \hline
+  \end{tabular}
+\end{table}
+
+
+
+
+\begin{table*}[t]
+  \centering
+  \footnotesize
+  \caption{Latent factors with variance explained, label, and technologies with loadings $>$ 0.3.}
+  \label{tab:factors_variance_interpretation_tech}
+  \begin{tabular}{l r p{2.5cm} p{10cm}}
+    \hline
+    \textbf{Factor} & \textbf{Var.} & \textbf{Label} & \textbf{Technologies (loading)} \\[1pt]
+    \hline
+    MR1  & 16.2\% & WordPress + JS modern & 
+    Angular (.80), Zone.js (.80), Stimulus (.77), WP Engine (.74), YUI (.67), Site Kit (.67), Contact Form 7 (.69), MediaElement.js (.65), Animate.css (.64), Amazon ALB (.64), Divi (.64), LazySizes (.64), ArcGIS API (.63), TypeScript (.63), The Events Calendar (.63), Chart.js (.62), RequireJS (.62), All in One SEO (.61), GSAP (.61), MonsterInsights (.61), Yoast SEO (.60), Livefyre (.60), Handlebars (.59), Microsoft Ajax CDN (.59), Popper (.55), UserWay (.54), Ubuntu (.54), Python (.54), FancyBox (.53), Slider Revolution (.53), Dojo (.52), WordPress (.52), MySQL (.52), Facebook Pixel (.51), Leaflet (.51), Kendo UI (.50), AngularJS (.50), lit-element (.50), lit-html (.50) \\[3pt]
+    
+    MR2  & 5.5\%  & Firebase / Editor & 
+    CodeMirror (.96), Firebase (.95), Selectize (.86), Cloudflare Browser Insights (.85), Weglot (.84), Preact (.79), Lightbox (.77), Java (.64), HTTP/3 (.60), Backbone.js (.51), Underscore.js (.43), Cloudflare (.36), Google Tag Manager (.34), Open Graph (.33), Moment.js (.30) \\[3pt]
+    
+    MR3  & 5.1\%  & Microsoft / .NET & 
+    Froala Editor (.83), IIS (.76), Windows Server (.76), Microsoft ASP.NET (.73), jQuery UI (.72), Google Tag Manager (.71), Moment.js (.70), Modernizr (.68), jQuery Migrate (.62), Htmx (.61), Alpine.js (.59), Font Awesome (.55), Google Font API (.42), Google Analytics (.34), AudioEye (.33), jQuery (.30) \\[3pt]
+    
+    MR13 & 4.8\%  & Build tools / Node & 
+    Node.js (.86), Webpack (.74), Next.js (.61), Nuxt.js (.57), React (.55), Vue.js (.48), Sentry (.48), PWA (.45), core.js (.45), Lodash (.45), Amazon S3 (.42), Sendgrid (.41), Nginx (.40), Leaflet (.38), Python (.36), DataTables (.36), ZURB Foundation (.34), Ubuntu (.33), RequireJS (.33), jQuery CDN (.32) \\[3pt]
+    
+    MR5  & 3.6\%  & CDN Akamai & 
+    Akamai (.93), Akamai mPulse (.93), Boomerang (.93), Kendo UI (.57), AngularJS (.52), Select2 (.49), Amazon SES (.42) \\[3pt]
+    
+    MR4  & 3.6\%  & Caching / Database & 
+    Fastly (.89), Pantheon (.89), MariaDB (.88), Varnish (.60), Hotjar (.47), Chart.js (.34), Nginx (.33), Drupal (.31) \\[3pt]
+    
+    MR6  & 3.3\%  & WordPress core & 
+    WordPress (.80), MySQL (.78), RSS (.72), Priority Hints (.61), PHP (.53), Yoast SEO (.49), jQuery Migrate (.41), The Events Calendar (.37), GSAP (.35), Elementor (.31), Slider Revolution (.31) \\[3pt]
+    
+    MR7  & 3.2\%  & Drupal / Acquia & 
+    Acquia Cloud Platform (.84), Drupal Multisite (.82), Drupal (.64), Varnish (.59), New Relic (.41), Amazon Web Services (.33), Snowplow Analytics (.31) \\[3pt]
+    
+    MR10 & 3.1\%  & Mobile / Legacy & 
+    SWFObject (.75), jQuery Mobile (.68), Mustache (.65), Amazon CloudFront (.48), New Relic (.48), Pendo (.48), Google Hosted Libraries (.37), Vimeo (.36), Google Maps (.34) \\[3pt]
+    
+    MR8  & 2.9\%  & Ember / Ace & 
+    Ember.js (.81), Ace (.81), Hammer.js (.72), Leaflet (.46), Livefyre (.44), lit-element (.35), lit-html (.35), jQuery CDN (.35), Handlebars (.30) \\[3pt]
+    
+    MR9  & 2.9\%  & Ruby / UI Components & 
+    Ruby on Rails (.72), Ruby (.68), FullCalendar (.48), Prototype (.45), Pendo (.39), OWL Carousel (.31), lit-element (.32), lit-html (.32), Vue.js (.31), Google Maps (.31), TypeScript (.31), jQuery CDN (.31), Cloudflare Bot Management (.30) \\[3pt]
+    
+    MR11 & 2.7\%  & Legacy / Social & 
+    List.js (.61), Twitter (.57), Twitter Ads (.57), DreamWeaver (.56), Facebook Login (.55), Babel (.42), Angular (.37), Zone.js (.37), RequireJS (.35), Java (.32) \\[3pt]
+    
+    MR12 & 2.6\%  & CDN utilities & 
+    toastr (.45), jsDelivr (.43), cdnjs (.42), Ubuntu (.37), Chart.js (.37), Hotjar (.36), PWA (.34), DataTables (.34), Cloudflare (.33), Azure (.33), Isotope (.31), Sendgrid (.30) \\[3pt]
+    \hline
+  \end{tabular}
+\end{table*}
+
+
+\subsection{Websites stack change after attack}
+In this section we discuss how much the websites changed their stack after the attack, what technologies has been added the most and what technologies dropped.
+
+
+\subsection{Identifying Municipal Victims}
+To determine how many ransomware attacks had municipalities or municipal units as victims, we searched the \texttt{ransomware.live} website using the following keywords:
+\begin{quote}
+\texttt{city, county, town, muni, municipal, school, district, .gov, library, libraries, police, fire, sheriff}
+\end{quote}
+This search yielded more than 300 ransomware attacks targeting public municipalities between \textbf{2016} and \textbf{2025-08-20}. We then manually reviewed each entry to confirm that the victim was indeed a municipality or a municipal unit.
+
+\subsection{Technology Fingerprinting via HTTP Archive}
+Next, we aimed to identify which web technologies these municipalities used. To do so, we queried the HTTP Archive dataset hosted on Google BigQuery. Specifically, we extracted detected technologies from HTTP Archive crawls that fall within a time window around each victim's \texttt{published} date (desktop client; root page only).
+
+
+
+
+\section{Civic Plus Case}
+CivicPlus, a company based in Kansas, USA, has established itself as a leading developer of websites for city and county governments to promote community engagement. Using what they call a dynamic communication model (as opposed to a static, one-way communication model), CivicPlus provides integrated websites centered around a citizen-focused communication model for municipalities to engage citizens in their communities by making it easier for them to find information online, access services online, facilitate transactions, facilitate feedback and two-way communication, and enable citizen participation in decision-making. To date, they have helped design websites for hundreds of municipalities around the USA.
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Number of CivicPlus sites by year.}
+  \label{civicplus_sites_by_year}
+  \begin{tabular}{l r}
+    \hline
+    \textbf{Year} & \textbf{CivicPlus Sites} \\[1pt]
+    \hline
+    2016 & 0  \\
+    2017 & 0  \\
+    2018 & 0  \\
+    2019 & 80 \\
+    2020 & 86 \\
+    2021 & 89 \\
+    2022 & 90 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+\section{Enterprises vs Municipalities}
+To identify websites belonging to ransomware victims, we rely on Ransomware.live. To collect technology fingerprints for these organizations, we use HTTP Archive data for monthly and yearly snapshots and the SWDB for historical coverage across multiple years.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \caption{Top 10 technologies (sorted by $p$-value).}
+  \label{top10_tech_by_pvalue}
+  \begin{tabular}{l r r r r}
+    \hline
+    \textbf{Technology} & \textbf{OR} & \textbf{CI 95\% (low)} & \textbf{CI 95\% (high)} & \textbf{$p$-value} \\[1pt]
+    \hline
+    Pipeliner CRM             & 4.58 & 4.14 & 5.07 & 8.27e-210 \\
+    Paper Tiger               & 5.14 & 4.57 & 5.78 & 1.25e-192 \\
+    IIS                       & 3.19 & 2.92 & 3.49 & 5.10e-150 \\
+    Microsoft.NET             & 4.17 & 3.72 & 4.67 & 5.28e-150 \\
+    ASP                       & 3.09 & 2.84 & 3.38 & 1.20e-148 \\
+    ASP.NET                   & 3.09 & 2.84 & 3.38 & 1.20e-148 \\
+    Microsoft Azure           & 2.72 & 2.51 & 2.95 & 3.99e-138 \\
+    Microsoft Office          & 3.75 & 3.36 & 4.19 & 1.26e-133 \\
+    Google Analytics          & 2.93 & 2.68 & 3.21 & 3.86e-129 \\
+    Microsoft Exchange Server & 2.57 & 2.38 & 2.78 & 1.08e-125 \\
+    \hline
+  \end{tabular}
+\end{table}
+\section{Results}
+
+
+
+\begin{table*}[t]
+    \centering
+    \scalebox{0.84}{
+    \begin{tabular}{p{16em}|crrr}
+\toprule
+Category & NIST CSF Category & \# Products & \# Sites & \% Municipalities\\
+\midrule
+IT Asset Management & Identify & 2 & 2 & 0.94\%\\
+\midrule
+Advanced Threat Protection & Protect & 8 & 27 & 12.74\%\\
+Data Loss Prevention & Protect & 1 & 16 & 7.55\%\\
+Firewall Software & Protect & 7 & 35 & 16.51\%\\
+Identity Access Management Software & Protect & 22 & 63 & 29.72\%\\
+VPN & Protect & 4 & 58 & 27.36\%\\
+\midrule
+Anti-virus & Detect & 13 & 14 & 6.60\%\\
+Email Security & Detect & 5 & 101 & 47.64\%\\
+Endpoint Security & Detect & 13 & 41 & 19.34\%\\
+\midrule
+SIEM & Respond & 18 & 40 & 18.87\%\\
+\midrule
+Disaster Recovery & Recover & 5 & 8 & 3.77\%\\
+\midrule
+Other Security & Multiple & 15 & 34 & 16.04\%\\
+\bottomrule
+    \end{tabular}}
+\caption{Security product categorization and installation metrics}
+\label{tab:sec_products_yourdata}
+\end{table*}
+
+\section{NIST Hacked Muni}
+\begin{table*}[t]
+    \centering
+    \scalebox{0.9}{
+    \begin{tabular}{l|rrrr}
+\toprule
+\textbf{NIST CSF Category} & \textbf{Total municipalities} & \textbf{Hacked} & \textbf{Not hacked} & \textbf{\% Hacked}\\
+\midrule
+Identify & 3   & 2  & 1  & 66.67\%\\
+Protect  & 123 & 83 & 40 & 67.48\%\\
+Detect   & 136 & 85 & 51 & 62.50\%\\
+Respond  & 43  & 31 & 12 & 72.09\%\\
+Recover  & 9   & 5  & 4  & 55.56\%\\
+Multiple & 36  & 30 & 6  & 83.33\%\\
+\bottomrule
+    \end{tabular}}
+\caption{Hacked vs. not hacked municipalities by NIST CSF category.}
+\label{tab:munis_hacked_by_nist}
+\end{table*}
+
+\begin{table*}[t]
+    \centering
+    \scalebox{0.88}{
+    \begin{tabular}{p{18em}|rrrrr}
+\toprule
+\textbf{Criteria} & \textbf{Total municipalities} & \textbf{\% of all munis} & \textbf{Hacked} & \textbf{Not hacked} & \textbf{\% Hacked}\\
+\midrule
+0 NIST categories & 34 & 14.53\% & 25 & 9 & 73.53\%\\
+At least 1 NIST category & 200 & 85.47\% & 127 & 73 & 63.50\%\\
+At least 2 NIST categories & 72 & 30.77\% & 46 & 26 & 63.89\%\\
+At least 3 NIST categories & 36 & 15.38\% & 30 & 6 & 83.33\%\\
+At least 4 NIST categories & 5 & 2.14\% & 3 & 2 & 60.00\%\\
+At least 5 NIST categories & 1 & 0.43\% & 0 & 1 & 0.00\%\\
+\bottomrule
+    \end{tabular}}
+\caption{Hacked vs. not hacked municipalities by number of NIST CSF categories present.}
+\label{tab:munis_hacked_by_nist_count}
+\end{table*}
+
+
+
+\begin{table*}[t]
+    \centering
+    \scalebox{0.82}{
+    \begin{tabular}{p{18em}|lrrrrrr}
+\toprule
+\textbf{Technology} & \textbf{NIST} & \textbf{With tech hacked} & \textbf{With tech not hacked} & \textbf{Without tech hacked} & \textbf{Without tech not hacked} & \textbf{OR} & \textbf{p-value}\\
+\midrule
+vpn & Protect & 39 & 29 & 113 & 53 & 0.631 & 0.1326\\
+email\_security & Detect & 71 & 47 & 81 & 35 & 0.653 & 0.1333\\
+disaster\_recovery & Recover & 5 & 4 & 147 & 78 & 0.663 & 0.7233\\
+anti-virus & Detect & 9 & 7 & 143 & 75 & 0.674 & 0.5880\\
+advanced\_threat\_protection & Protect & 19 & 10 & 133 & 72 & 1.029 & 1.0000\\
+it\_asset\_management & Identify & 2 & 1 & 150 & 81 & 1.080 & 1.0000\\
+firewall\_software & Protect & 27 & 13 & 125 & 69 & 1.146 & 0.8558\\
+siem & Respond & 31 & 12 & 121 & 70 & 1.494 & 0.2955\\
+identity\_access\_management\_software & Protect & 52 & 18 & 100 & 64 & 1.849 & 0.0534\\
+endpoint\_security & Detect & 33 & 10 & 119 & 72 & 1.997 & 0.0793\\
+other\_security & Multiple & 30 & 6 & 122 & 76 & 3.115 & 0.0131\\
+data\_loss\_prevention & Protect & 16 & 0 & 136 & 82 & 19.945 & 0.0009\\
+\bottomrule
+    \end{tabular}}
+\caption{Odds ratios for hacked status by technology}
+\label{tab:tech_odds_ratios}
+\end{table*}
+https://www.darkreading.com/cyberattacks-data-breaches/texas-towns-recover-but-local-governments-have-little-hope-for-respite-from-ransomware
+
+
+\begin{table*}[t]
+    \centering
+    \scalebox{0.84}{
+    \begin{tabular}{p{14em}rr|p{18em}rr}
+\toprule
+\multicolumn{3}{c|}{\textbf{Top 10 Positive Risk Factor}} &
+\multicolumn{3}{c}{\textbf{Top 10 Negative Risk Factor}}\\
+\cmidrule(r){1-3}\cmidrule(l){4-6}
+\textbf{Technology} & \textbf{OR} & \textbf{p-value} &
+\textbf{Technology} & \textbf{OR} & \textbf{p-value}\\
+\midrule
+Clever         & 23.303855 & 2.00e-04 & RackSpace Cloud DNS                 & 0.160083 & 4.28e-02\\
+Edlio          & 15.232967 & 6.37e-03 & Walkme                              & 0.108908 & 6.09e-03\\
+Skyward        & 13.017429 & 1.05e-02 & NetMotion Wireless                  & 0.068915 & 3.55e-02\\
+jPlayer        & 13.017429 & 1.05e-02 & SAP Materials Management            & 0.068915 & 3.55e-02\\
+Crazy Egg      & 11.924078 & 1.87e-02 & CalendarWiz                         & 0.068915 & 3.55e-02\\
+RackSpace CDN  & 11.924078 & 1.87e-02 & SAP Controlling                     & 0.068915 & 3.55e-02\\
+Apache MathJax & 10.840173 & 3.43e-02 & PCSWMM                              & 0.068915 & 3.55e-02\\
+Instructure    &  9.765591 & 3.29e-02 & HP Application Lifecycle Management & 0.068915 & 3.55e-02\\
+Gravity Forms  &  4.667396 & 4.12e-02 & Cludo                               & 0.068915 & 3.55e-02\\
+Fastly         &  4.093139 & 6.52e-03 & Novell GroupWise                    & 0.053140 & 1.15e-02\\
+\bottomrule
+    \end{tabular}}
+\caption{Risk Factors}
+\label{tab:or_2022_top_bottom_side_by_side}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\scalebox{0.60}{
+\begin{tabular}{l r p{14em} p{12em} l l p{10em} p{16em} p{10em}}
+\toprule
+\textbf{County} & \textbf{Dist.\#} & \textbf{District Name} & \textbf{District Type} & \textbf{Status} & \textbf{Affiliation} & \textbf{Contact} & \textbf{Organization / Address} & \textbf{City, ST ZIP} \\
+\midrule
+HARRIS & 8473500 & WESTLAKE MUD 1 & Municipal Utility District & Active & RESPONSIBLE PARTY &
+DAVID MARTINDALE (PRESIDENT) &
+WESTLAKE MUD 1; 1300 POST OAK BLVD STE 2400 &
+HOUSTON, TX 77056-3044 \\
+\midrule
+COLLIN & 5952250 & NEVADA SUD & Special Utility District & Active & RESPONSIBLE PARTY &
+DEBRA CALDWELL (PRESIDENT) &
+NEVADA SUD; 138 CENTER STREET &
+NEVADA, TX 75173-7124 \\
+\midrule
+MONTGOMERY & 6202047 & MONTGOMERY COUNTY MUD 149 & Municipal Utility District & Active & -- &
+-- &
+3200 SOUTHWEST FREEWAY \#2600 &
+HOUSTON, TX 77027-7537 \\
+\midrule
+GALVESTON & 3209909 & GALVESTON COUNTY MUD 73 & Municipal Utility District & Active & RESPONSIBLE PARTY &
+CYNTHIA ALDAPE (BOARD PRESIDENT) &
+GALVESTON COUNTY MUD 73; 202 CENTURY SQUARE BLVD &
+SUGAR LAND, TX 77478-3796 \\
+\midrule
+MONTGOMERY & 5859000 & MONTGOMERY COUNTY UTILITY DISTRICT 3 & Municipal Utility District & Active & RESPONSIBLE PARTY &
+DORIS HICKMAN (PRESIDENT) &
+MONTGOMERY COUNTY UTILITY DISTRICT 3; PO BOX 1268 &
+MONTGOMERY, TX 77356-1268 \\
+\midrule
+MONTGOMERY & 5857848 & MONTGOMERY COUNTY MUD 244 & Municipal Utility District & Inactive & -- &
+-- &
+-- &
+-- \\
+\midrule
+ANDERSON & 8130000 & UPPER NECHES RIVER MUNICIPAL WATER AUTHORITY & River Authority & Active & RESPONSIBLE PARTY &
+JESSE HICKMAN (PRESIDENT) &
+UPPER NECHES RIVER MUNICIPAL WATER AUTHORITY; PO BOX 1965 &
+PALESTINE, TX 75802-1965 \\
+\midrule
+DIMMIT & 8682600 & WINTERGARDEN GCD & Groundwater Conservation District & Active & -- &
+-- &
+PO BOX 1433 &
+CARRIZO SPRINGS, TX 78834-7433 \\
+\midrule
+MONTGOMERY & 5858500 & MONTGOMERY COUNTY UTILITY DISTRICT 2 & Municipal Utility District & Active & RESPONSIBLE PARTY &
+KEVIN LACY (PRESIDENT) &
+MONTGOMERY COUNTY UTILITY DISTRICT 2; 9 GREENWAY PLZ STE 1000 &
+HOUSTON, TX 77046-0900 \\
+\midrule
+HARRIS & 3739608 & HARRIS COUNTY MUD 495 & Municipal Utility District & Active & RESPONSIBLE PARTY &
+MARTIN BURNS (PRESIDENT) &
+HARRIS COUNTY MUD 495; 3200 SOUTHWEST FWY STE 2600 &
+HOUSTON, TX 77027-7537 \\
+\bottomrule
+\end{tabular}}
+\caption{District contacts and address information (subset).}
+\label{tab:district_contacts}
+\end{table*}
+
+\begin{table*}[t]
+    \centering
+    \scalebox{0.74}{
+    \begin{tabular}{p{18em}|crrrrr}
+\toprule
+Category & NIST CSF  & \# & \#   & \# & \%  & \% Sample\\
+  & Category& Products & Installs & Sites & Gov. & Munis\\
+\midrule
+IT Asset Management & Identify & 7 & 1,488 & 969 & 1.63\% & --\\
+\midrule
+Advanced Threat Protection & Protect & 18 & 8,184 & 2,288 & 3.84\% & --\\
+Data Loss Prevention & Protect & 3 & 639 & 578 & 0.97\% & --\\
+Firewall Software & Protect & 26 & 7,233 & 3,760 & 6.31\% & --\\
+Identity Access Management Software & Protect & 59 & 14,523 & 6,084 & 10.21\% & --\\
+VPN & Protect & 10 & 7,585 & 5,318 & 8.92\% & --\\
+\midrule
+Anti-virus & Detect & 121 & 6,236 & 2,394 & 4.02\% & --\\
+Email Security & Detect & 6 & 12,276 & 7,648 & 12.83\% & --\\
+Endpoint Security & Detect & 41 & 10,933 & 3,330 & 5.59\% & --\\
+\midrule
+SIEM & Respond & 75 & 17,509 & 3,749 & 6.29\% & --\\
+\midrule
+Disaster Recovery & Recover & 24 & 2,877 & 1,822 & 3.06\% & --\\
+\midrule
+Other Security & Multiple & 33 & 8,504 & 3,105 & 5.21\% & --\\
+\bottomrule
+    \end{tabular}}
+\caption{Security product categorization and installation metrics across government sites (Total sites: 59,591).}
+\label{tab:sec_products_gov}
+\end{table*}
+
+\begin{table*}[t]
+    \centering
+    \scalebox{0.74}{
+    \begin{tabular}{p{12em}|rr|rr|rr|rr|r}
+\toprule
+ & \multicolumn{2}{c|}{All governments} & \multicolumn{2}{c|}{Local} & \multicolumn{2}{c|}{State} & \multicolumn{2}{c|}{Federal} & \multicolumn{1}{c}{Overall}\\
+\textbf{Group} & \textbf{\# Orgs} & \textbf{\%} & \textbf{\# Orgs} & \textbf{\%} & \textbf{\# Orgs} & \textbf{\%} & \textbf{\# Orgs} & \textbf{\%} & \textbf{\%}\\
+\midrule
+
+Identify & 969 & 1.63\% & 236 & 0.44\% & 498 & 12.03\% & 235 & 12.33\% & 4\%\\
+Protect  & 10,368 & 17.40\% & 7,080 & 13.22\% & 2,372 & 57.28\% & 916 & 48.06\% & 68\%\\
+Detect   & 9,877 & 16.57\% & 7,095 & 13.25\% & 2,016 & 48.68\% & 766 & 40.19\% & 60\%\\
+Respond  & 3,749 & 6.29\% & 1,432 & 2.67\% & 1,677 & 40.50\% & 640 & 33.58\% & 27\%\\
+Recover  & 1,822 & 3.06\% & 622 & 1.16\% & 764 & 18.45\% & 436 & 22.88\% & 12\%\\
+%Multiple & 3,105 & 5.21\% & 1,038 & 1.94\% & 1,489 & 35.96\% & 578 & 30.33\% & 23\%\\
+
+\midrule
+
+%0 NIST categories           & 43,657 & 73.26\% & 41,308 & 77.15\% & 1,486 & 35.89\% & 863 & 45.28\% & x\%\\
+$\geq 1$ NIST category    & 15,934 & 26.74\% & 12,236 & 22.85\% & 2,655 & 64.11\% & 1,043 & 54.72\% & 98\%\\
+$\geq 2$ NIST categories  & 5,557 & 9.33\% & 2,770 & 5.17\% & 2,043 & 49.34\% & 744 & 39.03\% & 39\%\\
+$\geq 3$ NIST categories  & 3,096 & 5.20\% & 951 & 1.78\% & 1,540 & 37.19\% & 605 & 31.74\% & 21\%\\
+$\geq 4$ NIST categories  & 1,535 & 2.58\% & 371 & 0.69\% & 763 & 18.43\% & 401 & 21.04\% & 10\%\\
+5 NIST categories         & 663 & 1.11\% & 137 & 0.26\% & 326 & 7.87\% & 200 & 10.49\% & 2\%\\
+\bottomrule
+    \end{tabular}}
+\caption{Municipality coverage by NIST CSF category}
+\label{tab:munis_nist_summary}
+\end{table*}
+
+\begin{table*}[t]
+    \centering
+    \scalebox{0.9}{
+    \begin{tabular}{l|cc|cc}
+\toprule
+ & \multicolumn{2}{c|}{\textbf{Jaccard similarity of tech stack}} & \multicolumn{2}{c}{\textbf{Avg # of technologies in stack}}\\
+ \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+\textbf{} & \textbf{Before attack} & \textbf{After attack} & \textbf{Before attack} & \textbf{After attack}\\
+
+\midrule
+\textbf{Hacked} & 0.8810 & 0.8753 & 15.6345 & 15.9555\\
+\textbf{Not hacked} & 0.9014 & 0.8705 & 15.1660 & 15.6374\\
+\bottomrule
+\end{tabular}}
+\caption{Jaccard similarity}
+\label{tab:jaccard_stack_before_after}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\scalebox{0.75}{
+\begin{tabular}{p{14em}|rr|p{17em}|p{17em}}
+\toprule
+\textbf{Municipality} & \textbf{Avg Jaccard (Before)} & \textbf{Avg Jaccard (After)} & \textbf{Tech Added (1 month after attack)} & \textbf{Tech Dropped (1 month after attack)}\\
+\midrule
+\url{https://www.cloverpark.k12.wa.us} & 0.9091 & 0.0000 & -- &
+Windows Server; Microsoft ASP.NET; jQuery; Twitter; Facebook; Google Font API; Google Analytics; YouTube; IIS; Bootstrap\\
+\midrule
+\url{https://pittsburgusd.net} & 1.0000 & 0.0000 &
+jQuery; Font Awesome; React; Google Workspace; Google Analytics; IIS; Slick; FancyBox; Windows Server; Microsoft ASP.NET; Unpkg; Apple iCloud Mail; Moment.js; Google Hosted Libraries; GoDaddy; YouTube; Bootstrap &
+--\\
+\midrule
+\url{https://www.isleofwight.gov/} & 1.0000 & 0.0000 &
+PHP; OWL Carousel; jQuery; Font Awesome; Modernizr; Microsoft 365; Google Analytics; Bootstrap &
+--\\
+\midrule
+\url{https://www.bcps.org} & 1.0000 & 0.0833 &
+Google Font API; Google Plus &
+Windows Server; Microsoft ASP.NET; jQuery; Moment.js; jQuery UI; Crazy Egg; IIS; jQuery Mobile; Bootstrap\\
+\midrule
+\url{https://willcox.az.gov/} & 0.9792 & 0.0881 &
+Cart Functionality; Lodash; Stimulus; Open Graph; Cloudflare; reCAPTCHA; YUI; Modernizr; HSTS; Cloudflare Bot Management; Squarespace Commerce; core-js; Squarespace; Priority Hints &
+TVSquared; jQuery; Froala Editor; Amazon CloudFront; Font Awesome; Google Analytics; Varnish; Slick; Nginx\\
+\bottomrule
+\end{tabular}}
+\caption{largest post-attack technology stack changes}
+\label{tab:top10_munis_stack_change_before_after}
+\end{table*}
+
+
+
+
+\bibliographystyle{plain}
+\bibliography{literature}   
+
+
+\end{document}

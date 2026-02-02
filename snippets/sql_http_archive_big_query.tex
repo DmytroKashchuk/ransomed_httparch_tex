@@ -1,0 +1,31 @@
+% Single-column code float
+\begin{listing}[t]
+\caption{BigQuery query to retrieve technologies from HTTP Archive}
+\label{lst:httparchive-tech}
+\begin{lstlisting}[language=SQL]
+WITH sites AS (
+  SELECT Matchid, post_title, Link,
+    published, hacked, group_name, population,
+    DATE_SUB(published, INTERVAL 5 MONTH) AS start_date,
+    DATE_ADD(published, INTERVAL 5 MONTH) AS end_date
+  FROM `your_project.your_dataset.your_table`
+  WHERE published IS NOT NULL
+)
+SELECT s.Matchid, s.post_title, s.Link,
+  s.published, s.start_date, s.end_date,
+  s.hacked, s.group_name, s.population,
+  p.date AS crawl_date, p.root_page,
+  t.technology,
+  ARRAY_TO_STRING(t.categories, ', ') AS categories,
+  ARRAY_TO_STRING(t.info, ', ') AS versions
+FROM sites AS s
+JOIN `httparchive.crawl.pages` AS p
+  ON NET.REG_DOMAIN(s.Link) = NET.REG_DOMAIN(p.root_page)
+  AND p.client = 'desktop'
+  AND p.is_root_page = TRUE
+  AND p.date BETWEEN s.start_date AND s.end_date
+LEFT JOIN UNNEST(p.technologies) AS t
+WHERE p.date BETWEEN '2013-01-01' AND '2025-12-31'
+ORDER BY s.Matchid, p.date, t.technology;
+\end{lstlisting}
+\end{listing}
